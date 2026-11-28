@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Rate Limiter Simulator | Java DSA Mini-Project</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏱️</text></svg>">
+</head>
+<body>
+
+    <!-- Main Navigation Header -->
+    <header class="header">
+        <div class="header-container">
+            <div class="logo-area">
+                <div class="logo-icon">⚡</div>
+                <div>
+                    <h1>API Rate Limiter Simulator</h1>
+                    <p class="subtitle">Understand how servers control incoming requests using <code>ArrayDeque</code> &amp; Sliding Window</p>
+                </div>
+            </div>
+            <div class="badge-status">
+                <span class="status-dot"></span>
+                <span id="connection-status">Backend Connected (Java 17+)</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="app-layout">
+
+        <!-- Top Section: Config & Statistics Grid -->
+        <section class="grid-top">
+            
+            <!-- Configuration Panel -->
+            <div class="card config-card">
+                <div class="card-header">
+                    <span class="card-icon">⚙️</span>
+                    <h2>Configuration Panel</h2>
+                </div>
+                <p class="card-desc">Set rate limiting thresholds for the sliding window algorithm.</p>
+                
+                <form id="config-form" class="config-form">
+                    <div class="input-group">
+                        <label for="max-requests">Max Requests (Limit)</label>
+                        <div class="input-wrapper">
+                            <input type="number" id="max-requests" name="maxRequests" min="1" max="20" value="5" required>
+                            <span class="input-unit">req</span>
+                        </div>
+                        <small class="helper-text">Allowed: 1 to 20 requests</small>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="window-seconds">Time Window</label>
+                        <div class="input-wrapper">
+                            <input type="number" id="window-seconds" name="windowSeconds" min="1" max="60" value="10" required>
+                            <span class="input-unit">sec</span>
+                        </div>
+                        <small class="helper-text">Allowed: 1 to 60 seconds</small>
+                    </div>
+
+                    <button type="submit" id="btn-apply-config" class="btn btn-secondary">
+                        <span>Apply Configuration</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Statistics Panel -->
+            <div class="card stats-card">
+                <div class="card-header">
+                    <span class="card-icon">📊</span>
+                    <h2>Live Server Statistics</h2>
+                </div>
+                <p class="card-desc">Real-time metrics maintained by the Java backend.</p>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <span class="stat-label">Total Requests</span>
+                        <span class="stat-value" id="stat-total">0</span>
+                        <span class="stat-sub">All inbound calls</span>
+                    </div>
+                    <div class="stat-box stat-accepted">
+                        <span class="stat-label">Accepted</span>
+                        <span class="stat-value" id="stat-accepted">0</span>
+                        <span class="stat-sub">Within rate limit</span>
+                    </div>
+                    <div class="stat-box stat-blocked">
+                        <span class="stat-label">Blocked (429)</span>
+                        <span class="stat-value" id="stat-blocked">0</span>
+                        <span class="stat-sub">Rate limit exceeded</span>
+                    </div>
+                    <div class="stat-box stat-active">
+                        <span class="stat-label">Active in Queue</span>
+                        <span class="stat-value" id="stat-active">0</span>
+                        <span class="stat-sub" id="stat-capacity-sub">Capacity: 0/5</span>
+                    </div>
+                </div>
+
+                <!-- Capacity Progress Bar -->
+                <div class="capacity-bar-container">
+                    <div class="capacity-label-row">
+                        <span>Queue Utilization</span>
+                        <span id="capacity-percentage">0%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div id="capacity-fill" class="progress-fill" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Simulation Controls & Immediate Status -->
+        <section class="simulation-section">
+            <div class="card simulation-card">
+                <div class="simulation-controls">
+                    <div class="control-actions">
+                        <button id="btn-send-single" class="btn btn-primary btn-large">
+                            <span class="btn-icon">🚀</span>
+                            <span>Send Request</span>
+                        </button>
+                        <button id="btn-send-burst" class="btn btn-warning">
+                            <span class="btn-icon">⚡</span>
+                            <span>Send 5 Requests (Burst)</span>
+                        </button>
+                        <button id="btn-reset" class="btn btn-danger">
+                            <span class="btn-icon">🔄</span>
+                            <span>Reset Simulation</span>
+                        </button>
+                    </div>
+
+                    <!-- Live Status Banner -->
+                    <div id="latest-status-banner" class="status-banner status-idle">
+                        <div class="status-indicator-icon">ℹ️</div>
+                        <div class="status-content">
+                            <div class="status-title" id="banner-title">Simulator Ready</div>
+                            <div class="status-detail" id="banner-detail">Click "Send Request" to simulate an incoming HTTP request.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Live Queue Visualization Section -->
+        <section class="queue-section">
+            <div class="card queue-card">
+                <div class="card-header queue-header-flex">
+                    <div class="title-with-badge">
+                        <span class="card-icon">📦</span>
+                        <h2>Live Queue Visualization (ArrayDeque&lt;Long&gt;)</h2>
+                        <span id="queue-size-badge" class="badge">0 Active</span>
+                    </div>
+                    <div class="queue-legend">
+                        <span class="legend-item"><span class="legend-dot dot-front"></span> FRONT (Oldest, next to expire)</span>
+                        <span class="legend-item"><span class="legend-dot dot-rear"></span> REAR (Newest)</span>
+                    </div>
+                </div>
+
+                <div class="dsa-flow-indicator">
+                    <div class="flow-step">FIFO Order: <strong>removeFirst()</strong> at Head (Front)</div>
+                    <div class="flow-arrow">⟶</div>
+                    <div class="flow-step">Sliding Window: <strong>currentTime - oldestTime &ge; window</strong></div>
+                    <div class="flow-arrow">⟶</div>
+                    <div class="flow-step">FIFO Order: <strong>addLast()</strong> at Tail (Rear)</div>
+                </div>
+
+                <!-- Visual Representation of ArrayDeque -->
+                <div class="queue-display-container">
+                    <div class="queue-boundary front-boundary">
+                        <div class="boundary-label">FRONT</div>
+                        <div class="boundary-sub">Oldest (peekFirst)</div>
+                        <div class="boundary-arrow">➔</div>
+                    </div>
+
+                    <div id="queue-track" class="queue-track">
+                        <!-- Queue cards rendered here dynamically -->
+                        <div class="empty-queue-message" id="empty-queue-msg">
+                            <div class="empty-icon">📭</div>
+                            <p>Queue is empty. No active requests in the current sliding window.</p>
+                            <small>Send requests above to populate the FIFO ArrayDeque.</small>
+                        </div>
+                    </div>
+
+                    <div class="queue-boundary rear-boundary">
+                        <div class="boundary-arrow">➔</div>
+                        <div class="boundary-label">REAR</div>
+                        <div class="boundary-sub">Newest (addLast)</div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Lower Section: Request History Table & Educational Guide -->
+        <section class="grid-bottom">
+
+            <!-- Request History Table -->
+            <div class="card history-card">
+                <div class="card-header">
+                    <span class="card-icon">📋</span>
+                    <h2>Recent Request History</h2>
+                    <span class="sub-header-tag">Latest 20 Requests</span>
+                </div>
+                <div class="table-container">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>Req ID</th>
+                                <th>Time</th>
+                                <th>HTTP Status</th>
+                                <th>Result</th>
+                                <th>Backend Message</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody">
+                            <tr class="no-history-row">
+                                <td colspan="5">No requests processed yet. Click "Send Request" above.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- "How It Works" Section -->
+            <div class="card explanation-card">
+                <div class="card-header">
+                    <span class="card-icon">💡</span>
+                    <h2>How It Works (College DSA Concept)</h2>
+                </div>
+                
+                <div class="concept-accordion">
+                    <div class="concept-item">
+                        <h3>1. What is Rate Limiting?</h3>
+                        <p>
+                            Rate limiting controls the incoming traffic rate to protect backend services from overload,
+                            denial-of-service (DoS) attacks, and resource starvation. If a client exceeds the agreed quota,
+                            subsequent calls receive HTTP <code>429 Too Many Requests</code>.
+                        </p>
+                    </div>
+
+                    <div class="concept-item">
+                        <h3>2. Why Sliding Window instead of Fixed Window?</h3>
+                        <p>
+                            Fixed window counters reset at fixed boundaries (e.g., at the start of each minute).
+                            An attacker can send 5 requests at 0:59 and 5 more at 1:01, resulting in 10 requests within 2 seconds!
+                            A <strong>Sliding Window</strong> continuously tracks the exact timestamps of accepted requests,
+                            guaranteeing that <em>at any arbitrary snapshot in time</em>, no more than <code>maxRequests</code> exist within the window.
+                        </p>
+                    </div>
+
+                    <div class="concept-item">
+                        <h3>3. Why <code>ArrayDeque&lt;Long&gt;</code>?</h3>
+                        <p>
+                            <code>ArrayDeque</code> implements a circular resizable array.
+                            Unlike <code>LinkedList</code>, it avoids node object allocation and pointer overhead, offering superior cache locality.
+                            Both <code>addLast()</code> and <code>removeFirst()</code> run in <strong>amortized O(1)</strong> time complexity.
+                        </p>
+                    </div>
+
+                    <div class="concept-item">
+                        <h3>4. Step-by-Step Algorithm Walkthrough</h3>
+                        <ol class="algo-steps">
+                            <li>Obtain monotonic timestamp: <code>long now = System.nanoTime()</code>.</li>
+                            <li>Calculate window threshold in nanoseconds: <code>windowNs = windowSec * 10^9</code>.</li>
+                            <li>Check oldest item: <code>oldest = requestQueue.peekFirst()</code>.</li>
+                            <li>While <code>now - oldest &ge; windowNs</code>, call <code>requestQueue.removeFirst()</code> (expired).</li>
+                            <li>If <code>requestQueue.size() &lt; maxRequests</code>: call <code>addLast(now)</code> and return <strong>ACCEPTED (200)</strong>.</li>
+                            <li>Else: reject request and return <strong>BLOCKED (429)</strong>.</li>
+                        </ol>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>API Rate Limiter Simulator &bull; Java Data Structures &amp; Algorithms Mini-Project &bull; Java 17+ &amp; jdk.httpserver</p>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
